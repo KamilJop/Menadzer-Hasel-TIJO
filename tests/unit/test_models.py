@@ -167,3 +167,23 @@ def test_entry_from_dict_invalid_or_missing_category_defaults_to_other(
 
     # Assert
     assert restored_entry.category == Category.OTHER
+
+
+def test_entry_repr_masks_plaintext_password(sample_entry: Entry) -> None:
+    """Verifies that string representations of Entry omit the plaintext password.
+
+    Args:
+        sample_entry: Deterministic Entry fixture containing a secret password.
+    """
+    # Arrange
+    secret_password = sample_entry.password
+
+    # Act
+    repr_output = repr(sample_entry)
+    str_output = str(sample_entry)
+
+    # Assert
+    assert sample_entry.title in repr_output
+    assert sample_entry.username in repr_output
+    assert secret_password not in repr_output
+    assert secret_password not in str_output
