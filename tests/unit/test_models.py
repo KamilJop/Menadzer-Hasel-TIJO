@@ -1,0 +1,90 @@
+"""Unit tests for domain models (Entry, Category, and Vault)."""
+
+from __future__ import annotations
+
+import pytest
+
+from core.category import Category
+from core.entry import Entry
+
+
+@pytest.mark.parametrize(
+    ("title", "username", "password", "category", "url", "notes"),
+    [
+        pytest.param(
+            "Online Banking",
+            "jan.kowalski@bank.example.com",
+            "B@nk#Secret2026!",
+            Category.FINANCE,
+            "https://bank.example.com",
+            "Main checking account",
+            id="full_fields",
+        ),
+        pytest.param(
+            "Local SSH Key",
+            "root",
+            "Ssh$Key#9912!Pass",
+            Category.DEVELOPMENT,
+            None,
+            None,
+            id="minimal_optional_none",
+        ),
+        pytest.param(
+            "Poczta Służbowa — Zażółć",
+            "żółć@firma.pl",
+            "Hasło#Gęślą!🔒2026",
+            Category.WORK,
+            "https://poczta.firma.pl/logowanie",
+            "Kody zapasowe: ĄĆĘŁŃÓŚŹŻ",
+            id="unicode_and_special_chars",
+        ),
+        pytest.param(
+            "Home Wi-Fi Router",
+            "admin",
+            "WiFi*Router^7788",
+            Category.OTHER,
+            "http://192.168.1.1",
+            None,
+            id="default_other_category",
+        ),
+    ],
+)
+def test_entry_to_dict_and_from_dict_preserves_all_fields(
+    title: str,
+    username: str,
+    password: str,
+    category: Category,
+    url: str | None,
+    notes: str | None,
+) -> None:
+    """Verifies lossless serialization and deserialization roundtrip for Entry models.
+
+    Args:
+        title: Service or account title.
+        username: Account username or email.
+        password: Plaintext credential password.
+        category: Assigned Category enum member.
+        url: Optional service URL.
+        notes: Optional descriptive notes.
+    """
+    # Arrange
+    original_entry = Entry(
+        id="550e8400-e29b-41d4-a716-446655440000",
+        title=title,
+        username=username,
+        password=password,
+        category=category,
+        url=url,
+        notes=notes,
+        created_at="2026-03-01T12:00:00+00:00",
+        updated_at="2026-03-02T15:30:00+00:00",
+    )
+
+    # Act
+    serialized_data = original_entry.to_dict()
+    restored_entry = Entry.from_dict(serialized_data)
+
+    # Assert
+    assert serialized_data["category"] == category.value
+    assert restored_entry == original_entry
+    assert restored_entry.password == password
