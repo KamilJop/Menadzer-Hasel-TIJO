@@ -6,7 +6,8 @@ import pytest
 
 from core.category import Category
 from core.entry import Entry
-from core.exceptions import InvalidEntryError
+from core.exceptions import DuplicateEntryError, InvalidEntryError
+from core.vault import Vault
 
 
 @pytest.mark.parametrize(
@@ -187,3 +188,73 @@ def test_entry_repr_masks_plaintext_password(sample_entry: Entry) -> None:
     assert sample_entry.username in repr_output
     assert secret_password not in repr_output
     assert secret_password not in str_output
+
+
+@pytest.mark.parametrize(
+    ("conflicting_id", "title", "username", "category"),
+    [
+        pytest.param(
+            "11111111-1111-4111-8111-111111111111",
+            "First Slot Collision",
+            "first@example.com",
+            Category.SOCIAL_MEDIA,
+            id="collision_at_first_position",
+        ),
+        pytest.param(
+            "22222222-2222-4222-8222-222222222222",
+            "Middle Slot Collision",
+            "middle@example.com",
+            Category.SHOPPING,
+            id="collision_at_middle_position",
+        ),
+        pytest.param(
+            "33333333-3333-4333-8333-333333333333",
+            "Last Slot Collision",
+            "last@example.com",
+            Category.GAMING,
+            id="collision_at_last_position",
+        ),
+        pytest.param(
+            "11111111-1111-4111-8111-111111111111",
+            "GitHub",
+            "developer@example.com",
+            Category.DEVELOPMENT,
+            id="exact_clone_reinsertion",
+        ),
+    ],
+)
+def test_vault_add_duplicate_entry_id_raises_duplicate_entry_error(
+    populated_vault: Vault,
+    conflicting_id: str,
+    title: str,
+    username: str,
+    category: Category,
+) -> None:
+    """Verifies that adding an Entry with any existing ID in Vault raises DuplicateEntryError.
+
+    Args:
+        populated_vault: Fixture containing three entries at start, middle, and end positions.
+        conflicting_id: UUID matching an entry already stored in the vault.
+        title: Candidate entry title.
+        username: Candidate entry username.
+        category: Candidate entry category.
+    """
+    # Arrange
+    initial_count = len(populated_vault)
+    original_snapshot = populated_vault.get_entry(conflicting_id)
+    duplicate_entry = Entry(
+        id=conflicting_id,
+        title=title,
+        username=username,
+        password="New#ConflictingPassword99!",
+        category=category,
+    )
+
+    # Act
+    with pytest.raises(DuplicateEntryError) as exc_info:
+        populated_vault.add_entry(duplicate_entry)
+
+    # Assert
+    assert exc_info.value.entry_id == conflicting_id
+    assert len(populated_vault) == initial_count
+    assert populated_vault.get_entry(conflicting_id) == original_snapshot
