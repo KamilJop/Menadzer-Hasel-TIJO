@@ -6,7 +6,11 @@ import pytest
 
 from core.category import Category
 from core.entry import Entry
-from core.exceptions import DuplicateEntryError, InvalidEntryError
+from core.exceptions import (
+    DuplicateEntryError,
+    EntryNotFoundError,
+    InvalidEntryError,
+)
 from core.vault import Vault
 
 
@@ -258,3 +262,75 @@ def test_vault_add_duplicate_entry_id_raises_duplicate_entry_error(
     assert exc_info.value.entry_id == conflicting_id
     assert len(populated_vault) == initial_count
     assert populated_vault.get_entry(conflicting_id) == original_snapshot
+
+
+@pytest.mark.parametrize(
+    ("operation", "argument", "expected_exception"),
+    [
+        pytest.param(
+            "update_entry",
+            Entry(
+                id="99999999-9999-4999-8999-999999999999",
+                title="Ghost Account",
+                username="ghost@example.com",
+                password="Ghost#Password123!",
+            ),
+            EntryNotFoundError,
+            id="update_nonexistent_entry",
+        ),
+        pytest.param(
+            "remove_entry",
+            "99999999-9999-4999-8999-999999999999",
+            EntryNotFoundError,
+            id="remove_nonexistent_id",
+        ),
+        pytest.param(
+            "add_entry",
+            {"title": "Raw Dict"},
+            TypeError,
+            id="add_invalid_type_dict",
+        ),
+        pytest.param(
+            "get_entry",
+            12345,
+            TypeError,
+            id="get_invalid_type_int",
+        ),
+        pytest.param(
+            "update_entry",
+            None,
+            TypeError,
+            id="update_invalid_type_none",
+        ),
+        pytest.param(
+            "remove_entry",
+            98765,
+            TypeError,
+            id="remove_invalid_type_int",
+        ),
+    ],
+)
+def test_vault_operations_on_nonexistent_or_invalid_inputs_raise_errors(
+    populated_vault: Vault,
+    operation: str,
+    argument: object,
+    expected_exception: type[Exception],
+) -> None:
+    """Verifies defensive guard clauses and not-found errors across Vault operations.
+
+    Args:
+        populated_vault: Pre-populated Vault fixture with three valid entries.
+        operation: Name of the Vault method under test.
+        argument: Invalid or non-existent input passed to the method.
+        expected_exception: Exception class expected to be raised.
+    """
+    # Arrange
+    initial_entries = list(populated_vault.entries)
+    target_method = getattr(populated_vault, operation)
+
+    # Act
+    with pytest.raises(expected_exception):
+        target_method(argument)
+
+    # Assert
+    assert populated_vault.entries == initial_entries
