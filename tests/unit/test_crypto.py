@@ -57,3 +57,61 @@ def test_derive_key_is_deterministic_for_identical_password_and_salt(
     assert isinstance(first_key, bytes)
     assert len(first_key) == AES_256_KEY_SIZE_BYTES
     assert first_key == second_key
+
+
+@pytest.mark.parametrize(
+    ("modified_password", "modified_salt"),
+    [
+        pytest.param(
+            "Master#VaultPassword2026!",
+            b"fedcba9876543210",
+            id="different_salt_same_password",
+        ),
+        pytest.param(
+            "Master#VaultPassword2026!",
+            b"0123456789abcdee",
+            id="single_byte_changed_in_salt",
+        ),
+        pytest.param(
+            "Master#VaultPassword2026?",
+            b"0123456789abcdef",
+            id="single_char_typo_in_password",
+        ),
+        pytest.param(
+            "master#VaultPassword2026!",
+            b"0123456789abcdef",
+            id="different_letter_case_in_password",
+        ),
+    ],
+)
+def test_derive_key_produces_different_keys_for_distinct_salts_or_passwords(
+    fast_argon2_config: Argon2Config,
+    modified_password: str,
+    modified_salt: bytes,
+) -> None:
+    """Verifies that changing either password or salt yields an entirely distinct key.
+
+    Args:
+        fast_argon2_config: Lightweight Argon2id parameters fixture.
+        modified_password: Password variant to compare against the baseline.
+        modified_salt: Salt variant to compare against the baseline.
+    """
+    # Arrange
+    derivator = KeyDerivator()
+    base_password = "Master#VaultPassword2026!"
+    base_salt = b"0123456789abcdef"
+
+    # Act
+    base_key = derivator.derive_key(
+        password=base_password,
+        salt=base_salt,
+        config=fast_argon2_config,
+    )
+    variant_key = derivator.derive_key(
+        password=modified_password,
+        salt=modified_salt,
+        config=fast_argon2_config,
+    )
+
+    # Assert
+    assert base_key != variant_key
