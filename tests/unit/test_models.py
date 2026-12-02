@@ -135,3 +135,35 @@ def test_entry_from_dict_missing_required_field_raises_invalid_entry_error(
 
     # Assert
     assert expected_missing_key in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "category_payload",
+    [
+        pytest.param({}, id="missing_category_key"),
+        pytest.param({"category": "CryptoWallet"}, id="unknown_category_name"),
+        pytest.param({"category": ""}, id="empty_category_string"),
+        pytest.param({"category": None}, id="none_category_value"),
+    ],
+)
+def test_entry_from_dict_invalid_or_missing_category_defaults_to_other(
+    category_payload: dict[str, str | None],
+) -> None:
+    """Verifies that unrecognized or omitted categories safely fall back to Category.OTHER.
+
+    Args:
+        category_payload: Partial dictionary representing missing or invalid category input.
+    """
+    # Arrange
+    payload: dict[str, object] = {
+        "title": "Hardware Wallet",
+        "username": "satoshi",
+        "password": "Str0ng#SeedPhrase2026!",
+        **category_payload,
+    }
+
+    # Act
+    restored_entry = Entry.from_dict(payload)
+
+    # Assert
+    assert restored_entry.category == Category.OTHER
