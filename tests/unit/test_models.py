@@ -334,3 +334,66 @@ def test_vault_operations_on_nonexistent_or_invalid_inputs_raise_errors(
 
     # Assert
     assert populated_vault.entries == initial_entries
+
+
+@pytest.mark.parametrize(
+    ("target_category", "expected_titles"),
+    [
+        pytest.param(
+            Category.WORK,
+            ["Corporate VPN", "Company Jira"],
+            id="multiple_work_entries",
+        ),
+        pytest.param(
+            Category.DEVELOPMENT,
+            ["GitHub", "Docker Hub"],
+            id="multiple_dev_entries",
+        ),
+        pytest.param(
+            Category.FINANCE,
+            ["Online Banking"],
+            id="single_finance_entry",
+        ),
+        pytest.param(
+            Category.GAMING,
+            [],
+            id="empty_gaming_category",
+        ),
+    ],
+)
+def test_vault_get_entries_by_category_filters_accurately(
+    populated_vault: Vault,
+    target_category: Category,
+    expected_titles: list[str],
+) -> None:
+    """Verifies that Vault.get_entries_by_category returns only matching entries.
+
+    Args:
+        populated_vault: Base Vault fixture extended with additional entries.
+        target_category: Category enum member used as the filter criterion.
+        expected_titles: Ordered list of entry titles expected in the result.
+    """
+    # Arrange
+    populated_vault.add_entry(
+        Entry(
+            title="Company Jira",
+            username="j.kowalski@corp.example.com",
+            password="Jira#Password2026!",
+            category=Category.WORK,
+        )
+    )
+    populated_vault.add_entry(
+        Entry(
+            title="Docker Hub",
+            username="dev_containers",
+            password="Docker#Password2026!",
+            category=Category.DEVELOPMENT,
+        )
+    )
+
+    # Act
+    filtered_entries = populated_vault.get_entries_by_category(target_category)
+
+    # Assert
+    assert [entry.title for entry in filtered_entries] == expected_titles
+    assert all(entry.category == target_category for entry in filtered_entries)
