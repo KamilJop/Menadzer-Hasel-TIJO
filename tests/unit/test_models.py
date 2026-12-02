@@ -6,6 +6,7 @@ import pytest
 
 from core.category import Category
 from core.entry import Entry
+from core.exceptions import InvalidEntryError
 
 
 @pytest.mark.parametrize(
@@ -88,3 +89,49 @@ def test_entry_to_dict_and_from_dict_preserves_all_fields(
     assert serialized_data["category"] == category.value
     assert restored_entry == original_entry
     assert restored_entry.password == password
+
+
+@pytest.mark.parametrize(
+    ("incomplete_payload", "expected_missing_key"),
+    [
+        pytest.param(
+            {"username": "user@example.com", "password": "Secret#123"},
+            "title",
+            id="missing_title",
+        ),
+        pytest.param(
+            {"title": "GitHub", "password": "Secret#123"},
+            "username",
+            id="missing_username",
+        ),
+        pytest.param(
+            {"title": "GitHub", "username": "user@example.com"},
+            "password",
+            id="missing_password",
+        ),
+        pytest.param(
+            {},
+            "title",
+            id="empty_payload",
+        ),
+    ],
+)
+def test_entry_from_dict_missing_required_field_raises_invalid_entry_error(
+    incomplete_payload: dict[str, str],
+    expected_missing_key: str,
+) -> None:
+    """Verifies that Entry.from_dict raises InvalidEntryError when mandatory keys are absent.
+
+    Args:
+        incomplete_payload: Dictionary missing one or more required credential keys.
+        expected_missing_key: Name of the first missing key expected in the error message.
+    """
+    # Arrange
+    payload = dict(incomplete_payload)
+
+    # Act
+    with pytest.raises(InvalidEntryError) as exc_info:
+        Entry.from_dict(payload)
+
+    # Assert
+    assert expected_missing_key in str(exc_info.value)
