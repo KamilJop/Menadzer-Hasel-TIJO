@@ -6,6 +6,7 @@ import pytest
 
 from core.argon2_config import Argon2Config
 from core.crypto_constants import AES_256_KEY_SIZE_BYTES
+from core.exceptions import InvalidPasswordError
 from core.key_derivator import KeyDerivator
 
 
@@ -115,3 +116,36 @@ def test_derive_key_produces_different_keys_for_distinct_salts_or_passwords(
 
     # Assert
     assert base_key != variant_key
+
+
+@pytest.mark.parametrize(
+    "invalid_password",
+    [
+        pytest.param("", id="empty_string"),
+        pytest.param(b"", id="empty_bytes"),
+        pytest.param(None, id="none_value"),
+        pytest.param(123456, id="integer_value"),
+        pytest.param(["Secret"], id="list_value"),
+    ],
+)
+def test_derive_key_with_invalid_password_raises_invalid_password_error(
+    fast_argon2_config: Argon2Config,
+    invalid_password: object,
+) -> None:
+    """Verifies that empty or non-string/bytes passwords raise InvalidPasswordError.
+
+    Args:
+        fast_argon2_config: Lightweight Argon2id parameters fixture.
+        invalid_password: Invalid password input under test.
+    """
+    # Arrange
+    derivator = KeyDerivator()
+    valid_salt = b"0123456789abcdef"
+
+    # Act & Assert
+    with pytest.raises(InvalidPasswordError):
+        derivator.derive_key(
+            password=invalid_password,  # type: ignore[arg-type]
+            salt=valid_salt,
+            config=fast_argon2_config,
+        )
