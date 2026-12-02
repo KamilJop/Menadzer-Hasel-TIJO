@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from core.argon2_config import Argon2Config
-from core.crypto_constants import AES_256_KEY_SIZE_BYTES
+from core.crypto import CryptoEngine
+from core.crypto_constants import (
+    AES_256_KEY_SIZE_BYTES,
+    AES_GCM_NONCE_SIZE_BYTES,
+    DEFAULT_SALT_SIZE_BYTES,
+)
 from core.exceptions import InvalidPasswordError
 from core.key_derivator import KeyDerivator
 
@@ -149,3 +156,44 @@ def test_derive_key_with_invalid_password_raises_invalid_password_error(
             salt=valid_salt,
             config=fast_argon2_config,
         )
+
+
+@pytest.mark.parametrize(
+    ("generator_method", "expected_length"),
+    [
+        pytest.param(
+            CryptoEngine.generate_salt,
+            DEFAULT_SALT_SIZE_BYTES,
+            id="default_16_byte_salt",
+        ),
+        pytest.param(
+            lambda: CryptoEngine.generate_salt(32),
+            32,
+            id="extended_32_byte_salt",
+        ),
+        pytest.param(
+            CryptoEngine.generate_nonce,
+            AES_GCM_NONCE_SIZE_BYTES,
+            id="aes_gcm_12_byte_nonce",
+        ),
+    ],
+)
+def test_generate_salt_and_nonce_produce_unique_random_bytes(
+    generator_method: Callable[[], bytes],
+    expected_length: int,
+) -> None:
+    """Verifies that generated salts and nonces have exact lengths and do not repeat.
+
+    Args:
+        generator_method: Callable producing random cryptographic bytes.
+        expected_length: Expected byte length of each generated token.
+    """
+    # Arrange
+    sample_size = 1_000
+
+    # Act
+    generated_tokens = [generator_method() for _ in range(sample_size)]
+
+    # Assert
+    assert all(len(token) == expected_length for token in generated_tokens)
+    assert len(set(generated_tokens)) == sample_size
