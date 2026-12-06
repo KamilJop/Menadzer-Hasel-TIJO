@@ -297,3 +297,41 @@ def test_aes_gcm_decrypt_with_tampered_ciphertext_or_tag_raises_decryption_error
             key=key,
             nonce=nonce,
         )
+
+
+@pytest.mark.parametrize(
+    ("encrypt_aad", "decrypt_aad"),
+    [
+        pytest.param(b"vault-v1", b"vault-v2", id="tampered_aad"),
+        pytest.param(b"vault-v1", None, id="omitted_aad"),
+        pytest.param(None, b"vault-v1", id="injected_aad"),
+    ],
+)
+def test_aes_gcm_decrypt_with_mismatched_associated_data_raises_decryption_error(
+    encrypt_aad: bytes | None,
+    decrypt_aad: bytes | None,
+) -> None:
+    """Verifies that any mismatch in AES-GCM associated data (AAD) fails authentication.
+
+    Args:
+        encrypt_aad: Associated data bound during encryption.
+        decrypt_aad: Mismatched associated data supplied during decryption.
+    """
+    # Arrange
+    encryptor = DataEncryptor()
+    key = secrets.token_bytes(AES_256_KEY_SIZE_BYTES)
+    plaintext = b'{"title": "Email", "password": "MailSecret#2026"}'
+    ciphertext, nonce = encryptor.encrypt(
+        data=plaintext,
+        key=key,
+        associated_data=encrypt_aad,
+    )
+
+    # Act & Assert
+    with pytest.raises(DecryptionError):
+        encryptor.decrypt(
+            ciphertext=ciphertext,
+            key=key,
+            nonce=nonce,
+            associated_data=decrypt_aad,
+        )
