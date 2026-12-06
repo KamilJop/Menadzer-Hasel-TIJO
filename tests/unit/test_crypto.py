@@ -16,7 +16,7 @@ from core.crypto_constants import (
     DEFAULT_SALT_SIZE_BYTES,
 )
 from core.data_encryptor import DataEncryptor
-from core.exceptions import DecryptionError, InvalidPasswordError
+from core.exceptions import DecryptionError, InvalidKeyError, InvalidPasswordError
 from core.key_derivator import KeyDerivator
 
 
@@ -334,4 +334,57 @@ def test_aes_gcm_decrypt_with_mismatched_associated_data_raises_decryption_error
             key=key,
             nonce=nonce,
             associated_data=decrypt_aad,
+        )
+
+
+@pytest.mark.parametrize(
+    ("key_factory", "nonce_factory", "expected_exception"),
+    [
+        pytest.param(
+            lambda _orig_key: secrets.token_bytes(AES_256_KEY_SIZE_BYTES),
+            lambda orig_nonce: orig_nonce,
+            DecryptionError,
+            id="wrong_32_byte_key",
+        ),
+        pytest.param(
+            lambda orig_key: orig_key,
+            lambda _orig_nonce: secrets.token_bytes(AES_GCM_NONCE_SIZE_BYTES),
+            DecryptionError,
+            id="wrong_12_byte_nonce",
+        ),
+        pytest.param(
+            lambda _orig_key: secrets.token_bytes(16),
+            lambda orig_nonce: orig_nonce,
+            InvalidKeyError,
+            id="invalid_16_byte_key_length",
+        ),
+    ],
+)
+def test_aes_gcm_decrypt_with_wrong_key_or_nonce_raises_decryption_error(
+    key_factory: Callable[[bytes], bytes],
+    nonce_factory: Callable[[bytes], bytes],
+    expected_exception: type[Exception],
+) -> None:
+    """Verifies that decryption fails for wrong 256-bit key, wrong nonce, or invalid key size.
+
+    Args:
+        key_factory: Function returning the key to test during decryption.
+        nonce_factory: Function returning the nonce to test during decryption.
+        expected_exception: Expected domain exception class.
+    """
+    # Arrange
+    encryptor = DataEncryptor()
+    original_key = secrets.token_bytes(AES_256_KEY_SIZE_BYTES)
+    plaintext = b'{"title": "Vault", "secret": "TopSecret#2026"}'
+    ciphertext, original_nonce = encryptor.encrypt(data=plaintext, key=original_key)
+
+    test_key = key_factory(original_key)
+    test_nonce = nonce_factory(original_nonce)
+
+    # Act & Assert
+    with pytest.raises(expected_exception):
+        encryptor.decrypt(
+            ciphertext=ciphertext,
+            key=test_key,
+            nonce=test_nonce,
         )
