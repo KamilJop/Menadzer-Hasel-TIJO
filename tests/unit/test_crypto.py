@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import secrets
 from collections.abc import Callable
 
@@ -16,7 +17,13 @@ from core.crypto_constants import (
     DEFAULT_SALT_SIZE_BYTES,
 )
 from core.data_encryptor import DataEncryptor
-from core.exceptions import DecryptionError, InvalidKeyError, InvalidPasswordError
+from core.encrypted_payload import EncryptedPayload
+from core.exceptions import (
+    CryptoError,
+    DecryptionError,
+    InvalidKeyError,
+    InvalidPasswordError,
+)
 from core.key_derivator import KeyDerivator
 
 
@@ -388,3 +395,47 @@ def test_aes_gcm_decrypt_with_wrong_key_or_nonce_raises_decryption_error(
             key=test_key,
             nonce=test_nonce,
         )
+
+
+@pytest.mark.parametrize(
+    "payload_corruptor",
+    [
+        pytest.param(
+            lambda data: {key: value for key, value in data.items() if key != "nonce"},
+            id="missing_nonce_key",
+        ),
+        pytest.param(
+            lambda data: {**data, "ciphertext": "!!!not-valid-base64!!!"},
+            id="invalid_base64_ciphertext",
+        ),
+        pytest.param(
+            lambda data: {**data, "salt": base64.b64encode(b"short8B!").decode("ascii")},
+            id="truncated_salt_under_16_bytes",
+        ),
+        pytest.param(
+            lambda data: {**data, "ciphertext": base64.b64encode(b"too_short_15b!!").decode("ascii")},
+            id="truncated_ciphertext_under_16_bytes",
+        ),
+    ],
+)
+def test_encrypted_payload_base64_roundtrip_and_corrupted_file_rejection(
+    payload_corruptor: Callable[[dict[str, str]], dict[str, str]],
+) -> None:
+    """Verifies Base64 roundtrip of EncryptedPayload and rejection of corrupted headers.
+
+    Args:
+        payload_corruptor: Function transforming a valid serialized dict into a corrupted one.
+    """
+    # Arrange
+    original_payload = EncryptedPayload(
+        ciphertext=secrets.token_bytes(32),
+        nonce=secrets.token_bytes(AES_GCM_NONCE_SIZE_BYTES),
+        salt=secrets.token_bytes(DEFAULT_SALT_SIZE_BYTES),
+    )
+    serialized = original_payload.to_dict()
+    corrupted_data = payload_corruptor(serialized)
+
+    # Act & Assert
+    assert EncryptedPayload.from_dict(serialized) == original_payload
+    with pytest.raises(CryptoError):
+        EncryptedPayload.from_dict(corrupted_data)
