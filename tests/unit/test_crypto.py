@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Callable
 
 import pytest
@@ -11,8 +12,10 @@ from core.crypto import CryptoEngine
 from core.crypto_constants import (
     AES_256_KEY_SIZE_BYTES,
     AES_GCM_NONCE_SIZE_BYTES,
+    AES_GCM_TAG_SIZE_BYTES,
     DEFAULT_SALT_SIZE_BYTES,
 )
+from core.data_encryptor import DataEncryptor
 from core.exceptions import InvalidPasswordError
 from core.key_derivator import KeyDerivator
 
@@ -197,3 +200,59 @@ def test_generate_salt_and_nonce_produce_unique_random_bytes(
     # Assert
     assert all(len(token) == expected_length for token in generated_tokens)
     assert len(set(generated_tokens)) == sample_size
+
+
+@pytest.mark.parametrize(
+    ("plaintext", "associated_data"),
+    [
+        pytest.param(b"", None, id="empty_payload"),
+        pytest.param(
+            "Zażółć gęślą jaźń — hasło🔒!".encode("utf-8"),
+            None,
+            id="utf8_polish_characters",
+        ),
+        pytest.param(
+            b'{"title": "Bank", "username": "jan.kowalski", "password": "Secret#123"}',
+            b"vault-v1",
+            id="json_payload_with_aad",
+        ),
+        pytest.param(
+            b"VaultEntryPayload#" * 910,
+            b"vault-header-aad",
+            id="large_16kb_vault_payload",
+        ),
+    ],
+)
+def test_aes_gcm_encrypt_decrypt_roundtrip_handles_various_payloads(
+    plaintext: bytes,
+    associated_data: bytes | None,
+) -> None:
+    """Verifies lossless AES-256-GCM encryption/decryption roundtrip and GCM tag sizing.
+
+    Args:
+        plaintext: Raw binary payload to encrypt and decrypt.
+        associated_data: Optional authenticated unencrypted header data (AAD).
+    """
+    # Arrange
+    encryptor = DataEncryptor()
+    key = secrets.token_bytes(AES_256_KEY_SIZE_BYTES)
+
+    # Act
+    ciphertext, nonce = encryptor.encrypt(
+        data=plaintext,
+        key=key,
+        associated_data=associated_data,
+    )
+    decrypted = encryptor.decrypt(
+        ciphertext=ciphertext,
+        key=key,
+        nonce=nonce,
+        associated_data=associated_data,
+    )
+
+    # Assert
+    assert len(nonce) == AES_GCM_NONCE_SIZE_BYTES
+    assert len(ciphertext) == len(plaintext) + AES_GCM_TAG_SIZE_BYTES
+    if plaintext:
+        assert plaintext not in ciphertext
+    assert decrypted == plaintext
