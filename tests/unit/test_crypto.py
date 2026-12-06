@@ -16,7 +16,7 @@ from core.crypto_constants import (
     DEFAULT_SALT_SIZE_BYTES,
 )
 from core.data_encryptor import DataEncryptor
-from core.exceptions import InvalidPasswordError
+from core.exceptions import DecryptionError, InvalidPasswordError
 from core.key_derivator import KeyDerivator
 
 
@@ -256,3 +256,44 @@ def test_aes_gcm_encrypt_decrypt_roundtrip_handles_various_payloads(
     if plaintext:
         assert plaintext not in ciphertext
     assert decrypted == plaintext
+
+
+@pytest.mark.parametrize(
+    "tamper_index_resolver",
+    [
+        pytest.param(lambda _ciphertext_len, _plaintext_len: 0, id="flip_first_ciphertext_byte"),
+        pytest.param(
+            lambda _ciphertext_len, plaintext_len: plaintext_len // 2,
+            id="flip_middle_ciphertext_byte",
+        ),
+        pytest.param(
+            lambda ciphertext_len, _plaintext_len: ciphertext_len - 1,
+            id="flip_last_authentication_tag_byte",
+        ),
+    ],
+)
+def test_aes_gcm_decrypt_with_tampered_ciphertext_or_tag_raises_decryption_error(
+    tamper_index_resolver: Callable[[int, int], int],
+) -> None:
+    """Verifies that flipping even a single bit in ciphertext or GCM tag raises DecryptionError.
+
+    Args:
+        tamper_index_resolver: Function computing the byte index to flip from lengths.
+    """
+    # Arrange
+    encryptor = DataEncryptor()
+    key = secrets.token_bytes(AES_256_KEY_SIZE_BYTES)
+    plaintext = b'{"entries": [{"title": "GitHub", "password": "StrongPassword!99"}]}'
+    ciphertext, nonce = encryptor.encrypt(data=plaintext, key=key)
+
+    tampered = bytearray(ciphertext)
+    tamper_index = tamper_index_resolver(len(ciphertext), len(plaintext))
+    tampered[tamper_index] ^= 0x01
+
+    # Act & Assert
+    with pytest.raises(DecryptionError):
+        encryptor.decrypt(
+            ciphertext=bytes(tampered),
+            key=key,
+            nonce=nonce,
+        )
