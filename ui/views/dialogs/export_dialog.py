@@ -546,7 +546,8 @@ class ImportDialog(QDialog):
 
         try:
             if is_encrypted:
-                self._execute_encrypted_import(source_path)
+                if not self._execute_encrypted_import(source_path):
+                    return
             else:
                 self._execute_plaintext_import(source_path)
             self.accept()
@@ -559,7 +560,7 @@ class ImportDialog(QDialog):
         except Exception as err:
             self._show_error(f"Failed to read backup file: {err}")
 
-    def _execute_encrypted_import(self, source_path: Path) -> None:
+    def _execute_encrypted_import(self, source_path: Path) -> bool:
         """Decrypts and imports credentials using user-supplied password.
 
         Args:
@@ -568,18 +569,22 @@ class ImportDialog(QDialog):
         Raises:
             InvalidPasswordError: If the password is incorrect or file tampered.
             VaultImportError: If reading or schema validation fails.
+
+        Returns:
+            True if encrypted import succeeded, False if password validation failed.
         """
         password = self._password_input.text()
         if not password:
             self._show_error("Decryption password cannot be empty.")
             self._password_input.set_error(True)
             self._password_input.setFocus()
-            return
+            return False
 
         self._imported_entries = self._encrypted_importer.import_entries(
             source_path=source_path,
             password=password,
         )
+        return True
 
     def _execute_plaintext_import(self, source_path: Path) -> None:
         """Parses and imports credentials from unencrypted JSON file.
