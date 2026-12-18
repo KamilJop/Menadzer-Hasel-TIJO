@@ -19,7 +19,6 @@
 
 ## Project Overview
 
-4. **Decryption:** Entering the password decrypts and validates the vault. Incorrect passwords or corrupted files fail decryption immediately.
 Local desktop password manager developed for **Software Testing and Quality Assurance** (*Testowanie i Jakość Oprogramowania*). All credentials are encrypted locally using **Argon2id** + **AES-256-GCM** with no external servers or cloud dependencies.
 
 ## Features
